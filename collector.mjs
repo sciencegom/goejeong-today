@@ -3,11 +3,12 @@ import {mkdir,readFile,writeFile,rename} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 import {resolve} from 'node:path';
 import {dayKey,shiftDay,recent,recentStart,todayMeals} from './public/date.mjs';
+import {promotionCandidates,createPromotionSlides} from './promotion.mjs';
 export const schoolInfo='https://www.schoolinfo.go.kr/ei/ss/Pneiss_b01_s0.do?SHL_IDF_CD=8a51e0e3-7675-451e-8dfc-64f72264cef0';
 const school='https://goejeonghs.djsch.kr';
 const directory=resolve(process.env.DATA_DIR || 'data');
 const cacheFile=resolve(directory,'board.json');
-const empty=()=>({meals:[],events:[],notices:[],competitions:[],sources:{}});
+const empty=()=>({meals:[],events:[],notices:[],competitions:[],promotions:[],sources:{}});
 export async function readCache(){try{return JSON.parse(await readFile(cacheFile,'utf8'));}catch{return empty();}}
 async function request(url,options={}){for(let attempt=0;attempt<3;attempt++){try{const r=await fetch(url,{...options,signal:AbortSignal.timeout(20000)});if(!r.ok)throw Error('HTTP '+r.status);return r;}catch(e){if(attempt===2)throw e;await new Promise(r=>setTimeout(r,1000*2**attempt));}}}
 export function parseList(html,boardID,menu,today=dayKey()){
@@ -28,7 +29,7 @@ async function board(boardID,menu){let items=[], recognized=false;for(let page=1
  if(page===30)throw Error('게시판 조회 페이지 한도 초과');
  }
  const unique=[...new Map(items.map(x=>[x.id,x])).values()];
- for(const item of unique){const html=await(await request(item.url)).text();Object.assign(item,parseDetail(html));}
+ for(const item of unique){const html=await(await request(item.url)).text();Object.assign(item,parseDetail(html));if(boardID==='139045'){const candidates=promotionCandidates(html);item.images=await createPromotionSlides(candidates,request,directory,item.url);}}
  return unique.sort((a,b)=>b.date.localeCompare(a.date));
 }
 async function info(kind){const today=dayKey(), compact=x=>x.replaceAll('-','');
@@ -50,7 +51,7 @@ async function info(kind){const today=dayKey(), compact=x=>x.replaceAll('-','');
 }
 let running;
 export function collect(){if(running)return running;running=run().finally(()=>running=null);return running;}
-async function run(){const data=await readCache();const jobs={meals:()=>info('meals'),events:()=>info('events'),notices:()=>board('49782','0301'),competitions:()=>board('49793','0208')};
+async function run(){const data=await readCache();const jobs={meals:()=>info('meals'),events:()=>info('events'),notices:()=>board('49782','0301'),competitions:()=>board('49793','0208'),promotions:()=>board('139045','0204')};
  for(const [key,job] of Object.entries(jobs)){try{data[key]=await job();data.sources[key]={lastSuccess:new Date().toISOString(),error:null};console.log(key+': '+data[key].length);}catch{data.sources[key]={...data.sources[key],error:'수집 지연 — 마지막 정상 자료를 표시합니다',lastAttempt:new Date().toISOString()};console.log(key+': 수집 실패');}}
  data.meals=todayMeals(data.meals);await mkdir(directory,{recursive:true});await writeFile(cacheFile+'.tmp',JSON.stringify(data,null,2));await rename(cacheFile+'.tmp',cacheFile);return data;
 }

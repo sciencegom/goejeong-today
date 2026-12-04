@@ -1,0 +1,11 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {promotionCandidates,imageRegions,createPromotionSlides} from '../promotion.mjs';
+import sharp from 'sharp';
+import {mkdtemp,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+test('첨부 우선, 목록 순서 유지, 본문 중복 제외',()=>{const list=promotionCandidates('<div class="viewBox"><img src="/upload/same.png"></div><div class="fieldBox"><a href="/boardCnts/fileDown.do?fileSeq=b">02.png</a><a href="/boardCnts/fileDown.do?fileSeq=a">01.jpg</a><a href="/boardCnts/fileDown.do?fileSeq=c">안내.pdf</a></div>');assert.deepEqual(list.map(x=>x.name),['02.png','01.jpg']);});
+test('본문만 있으면 DOM 순서대로, 외부 호스트 제외',()=>{const list=promotionCandidates('<div class="viewBox"><img src="/upload/one.png"><img src="https://evil.example/img.png"><img src="/upload/two.jpg"></div>');assert.equal(list.length,2);assert.match(list[0].url,/one/);});
+test('세로는 정확히 위 다음 아래, 홀수 높이도 누락 없음',()=>{assert.deepEqual(imageRegions(100,201).map(x=>[x.top,x.height,x.label]),[[0,101,'위'],[101,100,'아래']]);assert.equal(imageRegions(200,100).length,1);});
+test('여러 파일은 이미지1 위/아래 → 이미지2 전체, 동일 파일 중복 제거',async()=>{const dir=await mkdtemp(join(tmpdir(),'promo-test-'));try{const a=await sharp({create:{width:100,height:201,channels:3,background:'red'}}).png().toBuffer();const b=await sharp({create:{width:200,height:100,channels:3,background:'blue'}}).png().toBuffer();const request=async url=>new Response(url==='b'?b:a);const slides=await createPromotionSlides([{url:'a',name:'01.png'},{url:'b',name:'02.png'},{url:'duplicate',name:'03.png'}],request,dir,'');assert.deepEqual(slides.map(x=>[x.imageNumber,x.label]),[[1,'위'],[1,'아래'],[2,'전체']]);}finally{await rm(dir,{recursive:true});}});
