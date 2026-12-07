@@ -1,8 +1,9 @@
 import {load} from 'cheerio';
-import {mkdir,readFile,writeFile,rename} from 'node:fs/promises';
+import {readFile} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 import {resolve} from 'node:path';
 import {dayKey,shiftDay,recent,recentStart,todayMeals} from './public/date.mjs';
+import {persistRetainedData} from './retention.mjs';
 import {promotionCandidates,createPromotionSlides} from './promotion.mjs';
 export const schoolInfo='https://www.schoolinfo.go.kr/ei/ss/Pneiss_b01_s0.do?SHL_IDF_CD=8a51e0e3-7675-451e-8dfc-64f72264cef0';
 const school='https://goejeonghs.djsch.kr';
@@ -51,8 +52,8 @@ async function info(kind){const today=dayKey(), compact=x=>x.replaceAll('-','');
 }
 let running;
 export function collect(){if(running)return running;running=run().finally(()=>running=null);return running;}
-async function run(){const data=await readCache();const jobs={meals:()=>info('meals'),events:()=>info('events'),notices:()=>board('49782','0301'),competitions:()=>board('49793','0208'),promotions:()=>board('139045','0204')};
+async function run(){const data=await persistRetainedData(await readCache(),directory);const jobs={meals:()=>info('meals'),events:()=>info('events'),notices:()=>board('49782','0301'),competitions:()=>board('49793','0208'),promotions:()=>board('139045','0204')};
  for(const [key,job] of Object.entries(jobs)){try{data[key]=await job();data.sources[key]={lastSuccess:new Date().toISOString(),error:null};console.log(key+': '+data[key].length);}catch{data.sources[key]={...data.sources[key],error:'수집 지연 — 마지막 정상 자료를 표시합니다',lastAttempt:new Date().toISOString()};console.log(key+': 수집 실패');}}
- data.meals=todayMeals(data.meals);await mkdir(directory,{recursive:true});await writeFile(cacheFile+'.tmp',JSON.stringify(data,null,2));await rename(cacheFile+'.tmp',cacheFile);return data;
+ return persistRetainedData(data,directory);
 }
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url))await collect();

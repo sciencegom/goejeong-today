@@ -7,6 +7,7 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+  actions: write
   pages: write
   id-token: write
 concurrency:
@@ -30,7 +31,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: data
-          key: school-data-${{ github.run_id }}
+          key: school-data-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: school-data-
       - run: node --use-system-ca collector.mjs
       - run: node build-pages.mjs
@@ -38,7 +39,7 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: data
-          key: school-data-${{ github.run_id }}
+          key: school-data-${{ github.run_id }}-${{ github.run_attempt }}
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v4
         with:
@@ -46,3 +47,10 @@ jobs:
       - name: Deploy
         id: deployment
         uses: actions/deploy-pages@v4
+
+      - name: Delete obsolete source caches and deployed artifacts
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const {cleanupActions} = await import(process.env.GITHUB_WORKSPACE + "/cleanup-actions.mjs");
+            await cleanupActions(github, context);
