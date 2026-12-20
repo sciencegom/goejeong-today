@@ -1,4 +1,4 @@
-export const dayKey = (date = new Date()) => new Intl.DateTimeFormat('sv-SE', {timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(date);
+export const dayKey = (date = new Date()) => new Date(date.getTime()+9*3600000).toISOString().slice(0,10);
 export const shiftDay = (day, n) => new Date(Date.parse(day+'T00:00:00Z')+n*86400000).toISOString().slice(0,10);
 // 게시글 표시 기간: 오늘 포함 평일(월~금) 기준 RECENT_WEEKDAYS일. 토·일은 날짜 수에 넣지 않지만 그 사이 주말에 올라온 글도 표시합니다.
 export const RECENT_WEEKDAYS = 7;
