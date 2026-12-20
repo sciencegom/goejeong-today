@@ -1,8 +1,8 @@
 import {load} from 'cheerio';
-import {readFile} from 'node:fs/promises';
+import {appendFile,readFile} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 import {resolve} from 'node:path';
-import {dayKey,shiftDay,recent,recentStart,todayMeals} from './public/date.mjs';
+import {dayKey,shiftDay,recent} from './public/date.mjs';
 import {persistRetainedData} from './retention.mjs';
 import {promotionCandidates,createPromotionSlides} from './promotion.mjs';
 export const schoolInfo='https://www.schoolinfo.go.kr/ei/ss/Pneiss_b01_s0.do?SHL_IDF_CD=8a51e0e3-7675-451e-8dfc-64f72264cef0';
@@ -23,15 +23,35 @@ export function parseDetail(html){const $=load(html);const box=$('.viewBox');if(
  const attachments=[];$('.fieldBox a[href*="fileDown.do"]').each((_,a)=>attachments.push({name:$(a).text().trim(),url:new URL($(a).attr('href'),school).href}));
  return {body:text || '이 게시글은 이미지 또는 첨부파일로 제공됩니다. 원문에서 확인해 주세요.',attachments};
 }
-async function board(boardID,menu){let items=[], recognized=false;for(let page=1;page<=30;page++){
- const html=await (await request(school+`/boardCnts/list.do?boardID=${boardID}&m=${menu}&s=goejeonghs&page=${page}`)).text();const parsed=parseList(html,boardID,menu);recognized ||= parsed.all.length>0;
- if(!parsed.all.length){if(!recognized)throw Error('게시판 목록 구조를 확인할 수 없습니다');break;}items.push(...parsed.selected);
- if(parsed.all.some(x=>x.date<recentStart()))break;
+export async function board(boardID,menu,previous=[],fetchPage=request){
+ const items=new Map(), failures=[];
+ let recognized=false;for(let page=1;page<=30;page++){
+ const html=await (await fetchPage(school+`/boardCnts/list.do?boardID=${boardID}&m=${menu}&s=goejeonghs&page=${page}`)).text();const parsed=parseList(html,boardID,menu);recognized ||= parsed.all.length>0;
+ if(!parsed.all.length){if(!recognized)throw Error('게시판 목록 구조를 확인할 수 없습니다');break;}
+ const count=items.size;
+ for(const post of parsed.selected)items.set(post.id,post);
+ if(count===items.size)break;
+
  if(page===30)throw Error('게시판 조회 페이지 한도 초과');
  }
- const unique=[...new Map(items.map(x=>[x.id,x])).values()];
- for(const item of unique){const html=await(await request(item.url)).text();Object.assign(item,parseDetail(html));if(boardID==='139045'){const candidates=promotionCandidates(html);item.images=await createPromotionSlides(candidates,request,directory,item.url);}}
- return unique.sort((a,b)=>b.date.localeCompare(a.date));
+ const results=[];
+ const cached=new Map(previous.map(post=>[post.id,post]));
+ for(const item of items.values()){
+   try{
+     const html=await (await fetchPage(item.url)).text();
+     Object.assign(item,parseDetail(html));
+     if(boardID==='139045'){
+       item.images=await createPromotionSlides(promotionCandidates(html),fetchPage,directory,item.url);
+     }
+     results.push(item);
+   }catch(error){
+     failures.push(errorCategory(error));
+     const old=cached.get(item.id);
+     if(old && old.date===item.date && recent(old.date))results.push(old);
+   }
+ }
+ if(failures.length && !results.length)throw Error('게시글 전체 실패');
+ return {rows:results.sort((a,b)=>b.date.localeCompare(a.date)),failures};
 }
 async function info(kind){const today=dayKey(), compact=x=>x.replaceAll('-','');
  const params=new URLSearchParams({sdSchulCode:'7430237',atptOfcdcScCode:'G10'});
@@ -52,8 +72,70 @@ async function info(kind){const today=dayKey(), compact=x=>x.replaceAll('-','');
 }
 let running;
 export function collect(){if(running)return running;running=run().finally(()=>running=null);return running;}
-async function run(){const data=await persistRetainedData(await readCache(),directory);const jobs={meals:()=>info('meals'),events:()=>info('events'),notices:()=>board('49782','0301'),competitions:()=>board('49793','0208'),promotions:()=>board('139045','0204')};
- for(const [key,job] of Object.entries(jobs)){try{data[key]=await job();data.sources[key]={lastSuccess:new Date().toISOString(),error:null};console.log(key+': '+data[key].length);}catch{data.sources[key]={...data.sources[key],error:'수집 지연 — 마지막 정상 자료를 표시합니다',lastAttempt:new Date().toISOString()};console.log(key+': 수집 실패');}}
+function errorCategory(error){
+ if(/^HTTP [0-9]{3}$/.test(error.message))return error.message;
+ if(error.name==='TimeoutError')return '응답 시간 초과';
+ if(error.message==='게시글 전체 실패')return error.message;
+ if(error.message.includes('구조'))return '페이지 구조 변경';
+ return error.name==='TypeError'?'통신 또는 자료형 오류':'자료 처리 오류';
+}
+
+export async function updateSources(data,jobs){
+ const summary=[];
+ let successes=0;
+ for(const [key,job] of Object.entries(jobs)){
+   const old=data.sources[key]||{};
+   let problem='', partial=false;
+   try{
+     const result=await job();
+     if(Array.isArray(result))data[key]=result;
+     else {
+       data[key]=result.rows;
+       if(result.failures.length){
+         partial=true;
+         problem='부분 실패 '+result.failures.length+'건 ('+[...new Set(result.failures)].join(', ')+')';
+       }
+     }
+   }catch(error){problem=errorCategory(error);}
+   const now=new Date().toISOString();
+   if(!problem)successes++;
+   data.sources[key]={
+     lastSuccess:problem?(old.lastSuccess||null):now,
+     lastAttempt:now,error:problem||null,partial
+   };
+   const line=key+' · '+(problem||'정상')+' · 표시 '+data[key].length+'건';
+   console.log((problem?'::warning::':'')+line);
+   summary.push('- '+line);
+ }
+ return {summary,successes};
+}
+
+async function run(){
+ const data=await persistRetainedData(await readCache(),directory);
+ const previous=Date.parse(data.collectedAt)||Math.max(...Object.values(data.sources).map(s=>Date.parse(s.lastSuccess)).filter(Number.isFinite));
+ const gap=Math.round((Date.now()-previous)/60000);
+ const jobs={
+   meals:()=>info('meals'), events:()=>info('events'),
+   notices:()=>board('49782','0301',data.notices),
+   competitions:()=>board('49793','0208',data.competitions),
+   promotions:()=>board('139045','0204',data.promotions)
+ };
+ const {summary,successes}=await updateSources(data,jobs);
+ if(Number.isFinite(gap)){
+   summary.unshift('- 이전 수집과의 간격 '+gap+'분');
+   if(gap>=30)console.log('::warning::수집 간격 '+gap+'분');
+ }
+ data.collectedAt=new Date().toISOString();
+ data.collectionFailed=!successes&&!Object.values(data.sources).some(source=>source.partial);
+ if(process.env.GITHUB_STEP_SUMMARY){
+   await appendFile(process.env.GITHUB_STEP_SUMMARY,['## 학교 자료 수집 결과',...summary,''].join('\n'));
+ }
  return persistRetainedData(data,directory);
 }
-if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url))await collect();
+if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
+ const result=await collect();
+ if(result.collectionFailed){
+   console.error('전체 수집 실패 · 운영 배포 중단');
+   process.exitCode=1;
+ }
+}

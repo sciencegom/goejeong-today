@@ -1,3 +1,4 @@
+import {createHash} from 'node:crypto';
 import {mkdir,readFile,writeFile,copyFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
 import {retainedData,pruneMedia} from './retention.mjs';
@@ -11,7 +12,7 @@ data.promotions=(data.promotions||[]).filter(x=>recent(x.date));
 await mkdir('dist/media',{recursive:true});
 await pruneMedia('dist',data);
 for(const post of data.promotions)for(const img of post.images||[]){if(!/^media\/[a-f0-9]{64}-[01]\.webp$/.test(img.src))throw Error('Invalid image path');await copyFile(resolve(process.env.DATA_DIR||'data',img.src),resolve('dist',img.src));}
-const html=(await readFile('public/index.html','utf8')).replace('href="/style.css"','href="./style.css"').replace('type="module" src="/app.mjs"','src="./board-v1.js"');
+let html=(await readFile('public/index.html','utf8')).replace('href="/style.css"','href="./style.css"').replace('type="module" src="/app.mjs"','src="./board-v1.js"');
 const app=(await readFile('public/app.mjs','utf8')).replace("request.open('GET','/api/board?","request.open('GET','./board.json?").replace('10분마다 수집','10분 주기 수집 예약');
 // Classic script for older Android browsers without module support.
 const dates=(await readFile('public/date.mjs','utf8')).replace(/^export const /gm,'const ');
@@ -20,6 +21,13 @@ if(!html.includes('src="./board-v1.js"') || !classic.includes("'./board.json?") 
   throw Error('Invalid standalone board script or data URL');
 }
 await writeFile('dist/board-v1.js',"(function(){'use strict';\n"+dates+"\n"+classic+"\n})();");
+await copyFile('public/diagnostics.js','dist/diagnostics.js');
+html=html.replace('src="/diagnostics.js"','src="./diagnostics.js"');
+await copyFile('public/style.css','dist/style.css');
+for(const file of ['board-v1.js','diagnostics.js','style.css']){
+ const version=createHash('sha256').update(await readFile('dist/'+file)).digest('hex').slice(0,12);
+ html=html.replace('./'+file,'./'+file+'?v='+version);
+}
 await writeFile('dist/index.html',html);await writeFile('dist/app.mjs',app);await writeFile('dist/board.json',JSON.stringify(data));await writeFile('dist/.nojekyll','');
-for(const file of ['date.mjs','style.css'])await copyFile('public/'+file,'dist/'+file);
+await copyFile('public/date.mjs','dist/date.mjs');
 console.log('Pages build ready: dist/');
