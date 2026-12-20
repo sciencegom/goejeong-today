@@ -30,10 +30,12 @@ test('고정글과 11개 최근 글, 반복 페이지, 실패 글 하나의 캐�
 });
 test('출처 전체 실패 시 이전 자료 보존, 부분 실패와 성공 구분',async()=>{
  const data={sources:{a:{lastSuccess:'old'}},a:[1],b:[],c:[]};
+ const logs=[];
  const {successes,summary}=await updateSources(data,{
   a:async()=>{throw Error('secret-url');},
   b:async()=>({rows:[2],failures:['HTTP 500']}),c:async()=>[3]
- });
+ },line=>logs.push(line));
+ assert.equal(logs.filter(line=>line.startsWith('::warning::')).length,2);
  assert.equal(successes,1);
  assert.equal(data.sources.a.lastSuccess,'old');
  assert.deepEqual(data.a,[1]);

@@ -80,7 +80,7 @@ function errorCategory(error){
  return error.name==='TypeError'?'통신 또는 자료형 오류':'자료 처리 오류';
 }
 
-export async function updateSources(data,jobs){
+export async function updateSources(data,jobs,log=console.log){
  const summary=[];
  let successes=0;
  for(const [key,job] of Object.entries(jobs)){
@@ -104,7 +104,7 @@ export async function updateSources(data,jobs){
      lastAttempt:now,error:problem||null,partial
    };
    const line=key+' · '+(problem||'정상')+' · 표시 '+data[key].length+'건';
-   console.log((problem?'::warning::':'')+line);
+   log((problem?'::warning::':'')+line);
    summary.push('- '+line);
  }
  return {summary,successes};
