@@ -38,3 +38,14 @@ test('GitHub 정리는 현재 복구 캐시와 무관한 캐시·산출물 보�
  await assert.rejects(cleanupActions(github,{repo:{},runId:999}),/recovery cache missing/);
  assert.equal(deleted.length,0);
 });
+
+test('배포용 JPEG는 같은 WebP가 만료되면 함께 정리',async t=>{
+ const dir=await mkdtemp(resolve(tmpdir(),'board-images-'));
+ t.after(()=>rm(dir,{recursive:true,force:true}));
+ const media=resolve(dir,'media');
+ await mkdir(media);
+ const jpg=name=>name.replace('.webp','.jpg');
+ for(const name of [old,active,jpg(old),jpg(active),'photo.jpg'])await writeFile(resolve(media,name),'fixture');
+ await pruneMedia(dir,{promotions:[post('2026-12-07',active)]},{includeJpeg:true});
+ assert.deepEqual((await readdir(media)).sort(),[active,jpg(active),'photo.jpg'].sort());
+});

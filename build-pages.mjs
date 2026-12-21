@@ -1,3 +1,4 @@
+import sharp from 'sharp';
 import {createHash} from 'node:crypto';
 import {mkdir,readFile,writeFile,copyFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
@@ -10,8 +11,11 @@ data.meals=todayMeals(data.meals);data.notices=data.notices.filter(x=>recent(x.d
 await mkdir('dist',{recursive:true});
 data.promotions=(data.promotions||[]).filter(x=>recent(x.date));
 await mkdir('dist/media',{recursive:true});
-await pruneMedia('dist',data);
-for(const post of data.promotions)for(const img of post.images||[]){if(!/^media\/[a-f0-9]{64}-[01]\.webp$/.test(img.src))throw Error('Invalid image path');await copyFile(resolve(process.env.DATA_DIR||'data',img.src),resolve('dist',img.src));}
+await pruneMedia('dist',data,{includeJpeg:true});
+for(const post of data.promotions)for(const img of post.images||[]){if(!/^media\/[a-f0-9]{64}-[01]\.webp$/.test(img.src))throw Error('Invalid image path');await copyFile(resolve(process.env.DATA_DIR||'data',img.src),resolve('dist',img.src));
+ img.fallback=img.src.replace(/\.webp$/,'.jpg');
+ await sharp(resolve('dist',img.src)).flatten({background:'#fff'}).jpeg({quality:92,chromaSubsampling:'4:4:4'}).toFile(resolve('dist',img.fallback));
+}
 let html=(await readFile('public/index.html','utf8')).replace('href="/style.css"','href="./style.css"').replace('type="module" src="/app.mjs"','src="./board-v1.js"');
 const app=(await readFile('public/app.mjs','utf8')).replace("request.open('GET','/api/board?","request.open('GET','./board.json?").replace('10분마다 수집','10분 주기 수집 예약');
 // Classic script for older Android browsers without module support.

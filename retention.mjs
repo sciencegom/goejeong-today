@@ -17,14 +17,15 @@ export function referencedImages(data){
  }
  return names;
 }
-export async function pruneMedia(directory,data){
+export async function pruneMedia(directory,data,{includeJpeg=false}={}){
  const keep=referencedImages(data),media=resolve(directory,'media');
  let stat;try{stat=await lstat(media);}catch(e){if(e.code==='ENOENT')return 0;throw e;}
  if(!stat.isDirectory()||stat.isSymbolicLink())throw Error('Media directory must be a real directory');
  let removed=0;
  for(const entry of await readdir(media,{withFileTypes:true})){
   // Only generated files directly inside this media directory are owned by the collector.
-  if(entry.isFile()&&managedImage.test(entry.name)&&!keep.has(entry.name)){
+  const name=includeJpeg?entry.name.replace(/\.jpg$/,'.webp'):entry.name;
+  if(entry.isFile()&&managedImage.test(name)&&!keep.has(name)){
    await unlink(resolve(media,entry.name));removed++;
   }
  }
