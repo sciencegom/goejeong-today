@@ -38,7 +38,9 @@ Noto Sans KR(구글 폰트), 맑은 고딕 순서로 사용합니다. 폰트 네
 
 ### GitHub Pages
 
-`.github/workflows/pages.yml`은 main 업데이트와 매시 7·17·27·37·47·57분(UTC), 수동 실행으로 수집·테스트·정적 빌드·Pages 배포를 수행합니다. 저장소 Settings → Pages → Source를 GitHub Actions로 선택해야 합니다. 주소는 https://sciencegom.github.io/goejeong-today/ 입니다.
+`.github/workflows/pages.yml`은 main 업데이트와 매시 7·17·27·37·47·57분(UTC), 수동 실행으로 수집·테스트·정적 빌드·Pages 배포를 수행합니다.
+
+GitHub의 cron 예약은 실제로 몇 시간 간격으로만 실행되는 경우가 많아, 각 실행이 끝나면 `relay.yml`을 호출해 시작 후 10분이 지나면 다음 수집을 실행하도록 이어 붙입니다. 이미 대기·실행 중인 수집이 있으면 새로 만들지 않습니다. cron 예약은 이 연결이 끊겼을 때 다시 시작하는 예비 수단입니다. 연결을 멈추려면 Actions에서 `Schedule next collection` 워크플로를 비활성화하세요. 저장소 Settings → Pages → Source를 GitHub Actions로 선택해야 합니다. 주소는 https://sciencegom.github.io/goejeong-today/ 입니다.
 
 예약 실행은 GitHub 부하에 따라 지연될 수 있으며 공개 저장소에서 60일간 활동이 없으면 예약 실행이 비활성화될 수 있습니다. Actions 상태를 주기적으로 확인하세요. 수집 실패 시 Actions 캐시에 남은 정상 데이터를 사용하며, 첫 수집이 전부 실패하면 배포하지 않습니다. 캐시는 영구 백업이 아닙니다. 페이지에는 마지막 성공 시각과 지연 상태를 표시합니다. 메뉴는 화면에서도 오늘 날짜만 표시합니다.
 

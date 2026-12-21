@@ -69,3 +69,22 @@ jobs:
           script: |
             const {cleanupActions} = await import(process.env.GITHUB_WORKSPACE + "/cleanup-actions.mjs");
             await cleanupActions(github, context);
+
+  schedule-next:
+    # Keep collecting every 10 minutes even when GitHub delays cron runs (see relay.yml).
+    needs: [build, deploy, cleanup]
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - name: Queue the next collection
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const interval=10*60;
+            const {data:run}=await github.rest.actions.getWorkflowRun({...context.repo,run_id:context.runId});
+            const elapsed=Math.floor((Date.now()-Date.parse(run.run_started_at))/1000);
+            const delay=Math.max(60,Math.min(interval,interval-elapsed)); // at least 60s so this run has finished
+            await github.rest.actions.createWorkflowDispatch({...context.repo,workflow_id:'relay.yml',ref:'main',inputs:{delay:String(delay)}});
+            core.info('Next collection in '+delay+' seconds.');
