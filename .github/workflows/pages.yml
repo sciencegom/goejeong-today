@@ -3,7 +3,8 @@ on:
   push:
     branches: [main]
   schedule:
-    - cron: '7,22,37,52 * * * *'
+    # Backstop only; schedule-next sets the real pace (weekdays 07-18 KST every 15 min, otherwise hourly).
+    - cron: '7 * * * *'
   workflow_dispatch:
 permissions:
   contents: read
@@ -71,20 +72,27 @@ jobs:
             await cleanupActions(github, context);
 
   schedule-next:
-    # Keep collecting every 15 minutes even when GitHub delays cron runs (see relay.yml).
+    # Keep collecting on time even when GitHub delays cron runs (see relay.yml).
     needs: [build, deploy, cleanup]
     if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     permissions:
+      contents: read
       actions: write
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: public/date.mjs
+          sparse-checkout-cone-mode: false
       - name: Queue the next collection
         uses: actions/github-script@v7
         with:
           script: |
-            const interval=15*60;
+            const {nextCollection}=await import(process.env.GITHUB_WORKSPACE+'/public/date.mjs');
             const {data:run}=await github.rest.actions.getWorkflowRun({...context.repo,run_id:context.runId});
-            const elapsed=Math.floor((Date.now()-Date.parse(run.run_started_at))/1000);
-            const delay=Math.max(60,Math.min(interval,interval-elapsed)); // at least 60s so this run has finished
+            const target=nextCollection(Date.parse(run.run_started_at));
+            // At least 60s so this run has finished before the relay looks for active runs.
+            const delay=Math.max(60,Math.ceil((target-Date.now())/1000));
             await github.rest.actions.createWorkflowDispatch({...context.repo,workflow_id:'relay.yml',ref:'main',inputs:{delay:String(delay)}});
-            core.info('Next collection in '+delay+' seconds.');
+            core.info('Next collection at '+new Date(target).toISOString()+' (in '+delay+' seconds).');

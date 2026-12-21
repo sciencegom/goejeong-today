@@ -7,3 +7,8 @@ export const recentStart = (today=dayKey(), weekdays=RECENT_WEEKDAYS) => { let d
 export const recent = (date, today=dayKey()) => /^\d{4}-\d{2}-\d{2}$/.test(date) && date >= recentStart(today) && date <= today;
 export const todayMeals = (meals, today=dayKey()) => meals.filter(x=>x.date===today&&['중식','석식'].includes(x.type));
 export const weekDays = (today=dayKey()) => { const n=new Date(today+'T00:00:00Z').getUTCDay();const monday=shiftDay(today,-((n+6)%7));return Array.from({length:7},(_,i)=>shiftDay(monday,i)); };
+// 수집 간격: 평일(월~금) 한국 시간 7~18시는 15분, 그 외 시간과 주말은 1시간. 그 외 시간이라도 7시가 되면 바로 수집합니다.
+export const busyHours = (ms=Date.now()) => { const d=new Date(ms+9*3600000), day=d.getUTCDay(), hour=d.getUTCHours(); return day>=1&&day<=5&&hour>=7&&hour<18; };
+export const nextCollection = start => { const quarter=900000, hourLater=start+3600000; if(busyHours(start+quarter))return start+quarter; for(let t=Math.ceil((start+1)/quarter)*quarter;t<hourLater;t+=quarter)if(busyHours(t))return t; return hourLater; };
+// 다음 예정 수집 시각에서 15분이 더 지나도 새 자료가 없으면 지연으로 봅니다.
+export const collectionLate = (lastSuccess, now=Date.now()) => now > nextCollection(lastSuccess) + 900000;

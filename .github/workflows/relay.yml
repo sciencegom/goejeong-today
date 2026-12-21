@@ -19,7 +19,7 @@ concurrency:
 jobs:
   next:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 75
     permissions:
       actions: write
     steps:
@@ -27,7 +27,7 @@ jobs:
         env:
           DELAY: ${{ inputs.delay }}
         run: |
-          if [[ "$DELAY" =~ ^[0-9]+$ ]] && (( DELAY <= 960 )); then sleep "$DELAY"; fi
+          if [[ "$DELAY" =~ ^[0-9]+$ ]] && (( DELAY <= 3700 )); then sleep "$DELAY"; fi
       - name: Start the next collection
         uses: actions/github-script@v7
         with:

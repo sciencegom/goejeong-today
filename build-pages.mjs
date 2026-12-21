@@ -17,7 +17,7 @@ for(const post of data.promotions)for(const img of post.images||[]){if(!/^media\
  await sharp(resolve('dist',img.src)).flatten({background:'#fff'}).jpeg({quality:92,chromaSubsampling:'4:4:4'}).toFile(resolve('dist',img.fallback));
 }
 let html=(await readFile('public/index.html','utf8')).replace('href="/style.css"','href="./style.css"').replace('type="module" src="/app.mjs"','src="./board-v1.js"');
-const app=(await readFile('public/app.mjs','utf8')).replace("request.open('GET','/api/board?","request.open('GET','./board.json?").replace('15분마다 수집','15분 주기 수집');
+const app=(await readFile('public/app.mjs','utf8')).replace("request.open('GET','/api/board?","request.open('GET','./board.json?");
 // Classic script for older Android browsers without module support.
 const dates=(await readFile('public/date.mjs','utf8')).replace(/^export const /gm,'const ');
 const classic=app.replace(/^import .* from '\.\/date\.mjs';/,'');
