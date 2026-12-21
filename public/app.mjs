@@ -78,7 +78,7 @@ function status(){
  $('status-dot').classList.toggle('warning',!connected||warning);
  const title=delayed.length===keys.length?'수집 지연':warning?'일부 자료 갱신 지연':'자료 업데이트';
  const time=times.length?seoulTime(Math.max(...times)):'';
- $('status').textContent=connected?title+' '+time+' · 10분마다 수집':failure+(savedAt?' · '+seoulTime(savedAt+offset)+' 저장본':'');
+ $('status').textContent=connected?title+' '+time+' · 15분마다 수집':failure+(savedAt?' · '+seoulTime(savedAt+offset)+' 저장본':'');
  $('status').title=keys.map(key=>{
     const source=data.sources[key]||{};
     return names[key]+': '+(source.lastSuccess||'미수집')+' '+(source.error||'');
