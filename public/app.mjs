@@ -1,4 +1,4 @@
-import {dayKey,shiftDay,recent,weekDays} from './date.mjs';
+import {dayKey,shiftDay,recent,weekDays,busyHours,collectionLate} from './date.mjs';
 let offset=0;
 function boardNow(){return Date.now()+offset;}
 function schoolDay(){return dayKey(new Date(boardNow()));}
@@ -72,13 +72,13 @@ function status(){
  const times=keys.map(key=>Date.parse((data.sources[key]||{}).lastSuccess)).filter(Number.isFinite);
  const delayed=keys.filter(key=>{
    const source=data.sources[key];
-   return !source||source.error||!source.lastSuccess||boardNow()-Date.parse(source.lastSuccess)>1800000;
+   return !source||source.error||!source.lastSuccess||collectionLate(Date.parse(source.lastSuccess),boardNow());
  });
  const warning=delayed.length>0;
  $('status-dot').classList.toggle('warning',!connected||warning);
  const title=delayed.length===keys.length?'수집 지연':warning?'일부 자료 갱신 지연':'자료 업데이트';
  const time=times.length?seoulTime(Math.max(...times)):'';
- $('status').textContent=connected?title+' '+time+' · 10분마다 수집':failure+(savedAt?' · '+seoulTime(savedAt+offset)+' 저장본':'');
+ $('status').textContent=connected?title+' '+time+' · '+(busyHours(boardNow())?'15분':'1시간')+'마다 수집':failure+(savedAt?' · '+seoulTime(savedAt+offset)+' 저장본':'');
  $('status').title=keys.map(key=>{
     const source=data.sources[key]||{};
     return names[key]+': '+(source.lastSuccess||'미수집')+' '+(source.error||'');

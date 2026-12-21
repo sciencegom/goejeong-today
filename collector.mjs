@@ -2,7 +2,7 @@ import {load} from 'cheerio';
 import {appendFile,readFile} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 import {resolve} from 'node:path';
-import {dayKey,shiftDay,recent} from './public/date.mjs';
+import {dayKey,shiftDay,recent,nextCollection} from './public/date.mjs';
 import {persistRetainedData} from './retention.mjs';
 import {promotionCandidates,createPromotionSlides} from './promotion.mjs';
 export const schoolInfo='https://www.schoolinfo.go.kr/ei/ss/Pneiss_b01_s0.do?SHL_IDF_CD=8a51e0e3-7675-451e-8dfc-64f72264cef0';
@@ -123,7 +123,7 @@ async function run(){
  const {summary,successes}=await updateSources(data,jobs);
  if(Number.isFinite(gap)){
    summary.unshift('- 이전 수집과의 간격 '+gap+'분');
-   if(gap>=30)console.log('::warning::수집 간격 '+gap+'분');
+   if(Date.now()>nextCollection(previous)+900000)console.log('::warning::수집 간격 '+gap+'분');
  }
  data.collectedAt=new Date().toISOString();
  data.collectionFailed=!successes&&!Object.values(data.sources).some(source=>source.partial);

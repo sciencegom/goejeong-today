@@ -1,0 +1,42 @@
+name: Schedule next collection
+# GitHub's cron schedule is best-effort and in practice ran only every few hours.
+# Each Pages run dispatches this relay, which waits out the rest of the interval
+# and then dispatches the next Pages run. The cron in pages.yml restarts the chain
+# if it ever stops. Cancel a Pages run or disable this workflow to stop the chain.
+on:
+  workflow_dispatch:
+    inputs:
+      delay:
+        description: Seconds to wait before starting the next collection
+        required: true
+        default: '0'
+permissions:
+  contents: read
+concurrency:
+  # Only the newest waiting relay is needed; older ones are replaced.
+  group: collection-relay
+  cancel-in-progress: true
+jobs:
+  next:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    permissions:
+      actions: write
+    steps:
+      - name: Wait for the next collection time
+        env:
+          DELAY: ${{ inputs.delay }}
+        run: |
+          if [[ "$DELAY" =~ ^[0-9]+$ ]] && (( DELAY <= 3700 )); then sleep "$DELAY"; fi
+      - name: Start the next collection
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const active=[];
+            for(const status of ['queued','in_progress','waiting','pending','requested']){
+              const {data}=await github.rest.actions.listWorkflowRuns({...context.repo,workflow_id:'pages.yml',status,per_page:1});
+              active.push(...data.workflow_runs);
+            }
+            if(active.length){core.info('A collection run is already queued or running; skipping.');return;}
+            await github.rest.actions.createWorkflowDispatch({...context.repo,workflow_id:'pages.yml',ref:'main'});
+            core.info('Next collection dispatched.');
